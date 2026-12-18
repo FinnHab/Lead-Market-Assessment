@@ -4,9 +4,9 @@ Finn Haberkost, Sibusisiwe Khuzwayo, Adela Marian, Rainer Quitzow
 
 Research Institute for Sustainability (RIFS) at GFZ, Potsdam, Germany.
 
-Package version: 1.0 (2026-06-29).
+Package version: 1.2 (2026-12-18, revision).
 
-This package contains the scripts and result spreadsheets underlying the four-dimensional lead-market assessment (scale, affordability, domestic market autonomy, administrative feasibility) presented in the manuscript. The scripts are the authoritative source of all numerical values; the spreadsheets in `outputs/` are snapshots produced by these scripts.
+This package contains the scripts and result spreadsheets underlying the lead-market assessment along three dimensions (scale, affordability, domestic market autonomy) presented in the manuscript, together with the enterprise-structure data used for the implementation indicators. The scripts are the authoritative source of all numerical values; the spreadsheets in `outputs/` are snapshots produced by these scripts.
 
 ---
 
@@ -15,6 +15,7 @@ This package contains the scripts and result spreadsheets underlying the four-di
 ```
 Replication_Package/
 ├── README.md
+├── Figures/                                (figures as used in the manuscript, see below)
 ├── inputs/                                 (12 files, see Inputs table below)
 ├── scripts/
 │   ├── _styling.py                         shared visual styling module
@@ -26,7 +27,9 @@ Replication_Package/
 │   ├── 06_ipr_export_intensity.py
 │   ├── 07_dma_index.py
 │   ├── 08_admin_feasibility_results.py
-│   └── 09_admin_feasibility_index.py
+│   ├── 09_ext_fig1_gas_price_sensitivity.py
+│   ├── 10_fig6_integrated_comparison.py
+│   └── 11_scenario_sensitivity.py
 └── outputs/
     ├── 01_scale_results.xlsx
     ├── 02_scale_index.xlsx
@@ -37,7 +40,9 @@ Replication_Package/
     ├── 06b_ipr_export_intensity_2024.xlsx  robustness, follow-up year
     ├── 07_dma_index.xlsx
     ├── 08_admin_feasibility_results.xlsx
-    └── 09_admin_feasibility_index.xlsx
+    ├── ext_fig1_gas_price_sensitivity.pdf/.svg/.png
+    ├── fig6_integrated_comparison.pdf/.svg/.png
+    └── 11_scenario_sensitivity.xlsx
 ```
 
 ---
@@ -47,20 +52,36 @@ Replication_Package/
 | Script | Output | Manuscript reference |
 |---|---|---|
 | 01_scale_results.py | 01_scale_results.xlsx | Figure 1 (Sankey + regulatory reach); Methods, Scale |
-| 02_scale_index.py | 02_scale_index.xlsx | Figure 6 (radar, scale axis); Methods, Scale |
+| 02_scale_index.py | 02_scale_index.xlsx | Figure 5 (scale scores); Methods, Scale |
 | 03_affordability_results.py | 03_affordability_results.xlsx | Figure 2 (green premium cascade); Methods, Affordability |
-| 04_affordability_index.py | 04_affordability_index.xlsx | Figure 6 (radar, affordability axis); Methods, Affordability |
+| 04_affordability_index.py | 04_affordability_index.xlsx | Figure 5 (affordability scores; linear min-max, log-transformed min-max for comparison); Methods, Affordability |
 | 05_price_transmission.py | 05_price_transmission.xlsx | Figure 4 (price transmission); Methods, DMA |
 | 06_ipr_export_intensity.py | 06a_ipr_export_intensity_2023.xlsx, 06b_ipr_export_intensity_2024.xlsx | Figure 3 (trade intensity bubble); Methods, DMA |
-| 07_dma_index.py | 07_dma_index.xlsx | Figure 6 (radar, DMA axis); Methods, DMA |
-| 08_admin_feasibility_results.py | 08_admin_feasibility_results.xlsx | Figure 5 (market concentration); Methods, Administrative feasibility |
-| 09_admin_feasibility_index.py | 09_admin_feasibility_index.xlsx | Figure 6 (radar, feasibility axis); Methods, Administrative feasibility |
+| 07_dma_index.py | 07_dma_index.xlsx | Figure 5 (DMA scores); Methods, DMA |
+| 08_admin_feasibility_results.py | 08_admin_feasibility_results.xlsx | Enterprise structure (Eurostat SBS); implementation indicators, Figure S2; not part of the index |
+| 09_ext_fig1_gas_price_sensitivity.py | ext_fig1_gas_price_sensitivity.pdf/.svg/.png | Figure S1 (gas price sensitivity of the N-fertiliser cost increase); Results, Affordability |
+| 10_fig6_integrated_comparison.py | fig6_integrated_comparison.pdf/.svg/.png | Figure 5 (integrated comparison of scale, affordability and DMA scores) |
+| 11_scenario_sensitivity.py | 11_scenario_sensitivity.xlsx | Table S2 (sensitivity of regulatory reach to changes in fertilizer use and production structures); Results, Scale; Methods, Scale |
+
+---
+
+## Figures folder
+
+| File | Manuscript |
+|---|---|
+| Fig1a_Sankey.jpg, Fig1b_BubbleChart.jpg | Figure 1 |
+| Fig2a_GreenPremium_PlantBased.jpg, Fig2b_GreenPremium_AnimalProducts.jpg | Figure 2 |
+| Fig3_TradeExposure.jpg | Figure 3 |
+| Fig4_PriceTransmission.jpg | Figure 4 |
+| Fig5_IntegratedComparison.png | Figure 5 (output of script 10) |
+| FigS1_GasPrice_Sensitivity.png | Figure S1 (output of script 09) |
+| FigS2_EnterpriseStructure.jpg | Figure S2 (based on 08_admin_feasibility_results.xlsx) |
 
 ---
 
 ## Pipeline structure
 
-The pipeline consists of four independent dimension stacks (Scale, Affordability, DMA, Administrative feasibility). Within each stack the upstream "results" script reads raw inputs and produces a sector-level results workbook; the downstream "index" script consumes those results as a small set of hard-coded sector arrays and produces the normalised index.
+The pipeline consists of three independent dimension stacks (Scale, Affordability, DMA) plus the enterprise-structure data (08) used for the implementation indicators. Within each stack the upstream "results" script reads raw inputs and produces a sector-level results workbook; the downstream "index" script consumes those results as a small set of hard-coded sector arrays and produces the normalised index.
 
 ```
 Scale stack:        01_scale_results.py        ->  01_scale_results.xlsx
@@ -79,13 +100,19 @@ DMA stack:           05_price_transmission.py   ->  05_price_transmission.xlsx
                                                        v
                     07_dma_index.py            ->  07_dma_index.xlsx
 
-Admin feasibility:   08_admin_feasibility_results.py  ->  08_admin_feasibility_results.xlsx
-                                                       |
-                                                       v
-                    09_admin_feasibility_index.py  ->  09_admin_feasibility_index.xlsx
+Enterprise data:     08_admin_feasibility_results.py  ->  08_admin_feasibility_results.xlsx
+
+Figure S1:           09_ext_fig1_gas_price_sensitivity.py  (reads constants from 03)
+                                                       ->  ext_fig1_gas_price_sensitivity.pdf/.svg/.png
+
+Figure 5:            10_fig6_integrated_comparison.py  (imports 02, 04, 07)
+                                                       ->  fig6_integrated_comparison.pdf/.svg/.png
+
+Table S2:            11_scenario_sensitivity.py  (imports 01, recomputes the scale model under two scenarios)
+                                                       ->  11_scenario_sensitivity.xlsx
 ```
 
-**Self-contained downstream scripts.** Scripts 02, 04, 07 and 09 are self-contained: they hold the per-sector inputs as hard-coded constants synchronised manually from the corresponding upstream results workbook. They do not read the upstream `.xlsx` at run-time. If you change an upstream parameter and re-run 01/03/05/06/08, you must re-derive the downstream constants by hand for the change to propagate to the index workbooks. Scripts 03 and 08 are similarly self-contained at the input level: their numerical inputs are hard-coded from external sources cited in the script header and in the `Sources & Methods` sheet of the corresponding output workbook where present.
+**Downstream scripts.** Script 04 reads all green premiums and the central N-fertiliser premium from `outputs/03_affordability_results.xlsx` at run-time, so 03 must be run before 04; only the compound-feed recipe value used in the PRODCOM validation is rescaled linearly to the current central premium (see comment in the script). Scripts 02 and 07 are self-contained: they hold the per-sector inputs as hard-coded constants synchronised manually from the corresponding upstream results workbook and do not read the upstream `.xlsx` at run-time. If you change an upstream parameter and re-run 01/05/06/08, you must re-derive the constants in 02 and 07 by hand for the change to propagate to the index workbooks. Script 10 imports 02, 04 and 07 at run-time and plots their min-max scores, so Figure 5 always matches the index workbooks. Scripts 03 and 08 are similarly self-contained at the input level: their numerical inputs are hard-coded from external sources cited in the script header and in the `Sources & Methods` sheet of the corresponding output workbook where present.
 
 ---
 

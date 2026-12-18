@@ -21,8 +21,6 @@ ROW_A     = "FFFFFF"
 ROW_B     = "F2F2F2"
 KEY_GREEN = "E2EFDA"
 
-TIER_BG = {1: "FF6B6B", 2: "FFC7CE", 3: "FFEB9C", 4: "92D050", 5: "C6EFCE"}
-TIER_FC = {1: "FFFFFF", 2: "9C0006", 3: "7D6608", 4: "276221", 5: "276221"}
 CAT_BG  = {"Target": None, "Crop": None, "Anchor": None}
 CAT_FC  = {"Target": "000000", "Crop": "000000", "Anchor": "000000"}
 
@@ -51,28 +49,6 @@ def title_row(ws, row, ncols, text):
     c.fill      = _fill(NAVY)
     c.alignment = _al()
     c.border    = _border()
-
-def tier_label(t):
-    return {1: "Tier 1\n(Low)", 2: "Tier 2", 3: "Tier 3\n(Mid)",
-            4: "Tier 4",       5: "Tier 5\n(High)"}[t]
-
-def tier_cell(ws, row, col, t):
-    return sc(ws, row, col, tier_label(t), bg=TIER_BG[t], bold=True, sz=9, color=TIER_FC[t])
-
-def assign_bins(score):
-    if score < 0.20: return 1
-    if score < 0.40: return 2
-    if score < 0.60: return 3
-    if score < 0.80: return 4
-    return 5
-
-def assign_tiers_n8(scores):
-    """n=8: ranks 1-2→T5, 3-4→T4, 5-6→T3, 7→T2, 8→T1."""
-    import pandas as pd
-    s = pd.Series(scores)
-    ranks = s.rank(ascending=False, method="first").astype(int)
-    mapping = {1:5, 2:5, 3:4, 4:4, 5:3, 6:3, 7:2, 8:1}
-    return [mapping[r] for r in ranks.tolist()]
 
 # ------------------------------------------------------------
 # ALL NODES — displayed in reference table
@@ -116,10 +92,6 @@ def zs(kt):  return (zr(kt) - zs_min) / (zs_max - zs_min)
 
 mm_scores = [mm(kt)  for _, kt in CALC_NODES]
 z_scores  = [zs(kt)  for _, kt in CALC_NODES]
-bins_mm   = [assign_bins(s) for s in mm_scores]
-bins_z    = [assign_bins(s) for s in z_scores]
-tiers_mm  = assign_tiers_n8(mm_scores)
-tiers_z   = assign_tiers_n8(z_scores)
 
 rank_mm8 = [0]*8; rank_z8 = [0]*8
 for pos, idx in enumerate(sorted(range(8), key=lambda i: -mm_scores[i])): rank_mm8[idx] = pos+1
@@ -134,8 +106,8 @@ rho, _ = stats.spearmanr(rank_mm8, rank_z8)
 def build_reference(wb):
     ws = wb.active
     ws.title = "01_Scale_Normalization"
-    # Columns: A-B Node | C Cat | D kt N | E-G MM (Score, Bin, Tier) | H-J Z (Score, Bin, Tier) | K Used | L Note
-    NC = 12
+    # Columns: A-B Node | C Cat | D kt N | E MM score | F Z score | G Used | H Note
+    NC = 8
 
     title_row(ws, 1, NC,
               "Scale Dimension – Min-Max vs. Z-Score Comparison  "
@@ -147,15 +119,14 @@ def build_reference(wb):
     c = ws.cell(2, 1,
         "Normalization uses 8 nodes only (5 NACE target processing nodes + 3 anchor nodes, marked ✓). "
         "Crop-level nodes shown as system context — excluded from calculation. "
-        "Economic allocation (ISO 14044) at all co-product nodes. Equal-width 5 bins on [0,1].")
+        "Economic allocation (ISO 14044) at all co-product nodes.")
     c.font = Font(name=FONT_NAME, size=9, color="444444")
     c.fill = _fill("F7F7F7"); c.alignment = _al("left"); c.border = _border()
     ws.row_dimensions[2].height = 30
 
-    # Row 3: section span headers
     spans = [(1,2,"Node"),(3,3,"Cat."),(4,4,"kt N"),
-             (5,7,"Min-Max Normalization"),(8,10,"Z-Score Normalization\n(rescaled to 0–1)"),
-             (11,11,"Calc?"),(12,12,"Source / Note")]
+             (5,5,"Min-Max"),(6,6,"Z-Score\n(rescaled to 0–1)"),
+             (7,7,"Calc?"),(8,8,"Source / Note")]
     for c1,c2,text in spans:
         ws.merge_cells(start_row=3, start_column=c1, end_row=3, end_column=c2)
         c = ws.cell(3, c1, text)
@@ -163,23 +134,17 @@ def build_reference(wb):
         c.fill=_fill(HDR_BLUE); c.alignment=_al(); c.border=_border()
     ws.row_dimensions[3].height = 30
 
-    # Row 4: column sub-headers
-    col_hdrs = ["Node","","Cat.","kt N",
-                "MM Score","Bin","Tier",
-                "Z Score","Bin (z)","Tier (z)",
-                "✓","Source / Note"]
+    col_hdrs = ["Node","","Cat.","kt N","MM Score","Z Score","✓","Source / Note"]
     for j,h in enumerate(col_hdrs):
         hdr(ws, 4, j+1, h, bg=SUB_BLUE, color="000000")
     ws.merge_cells("A4:B4")
     ws.row_dimensions[4].height = 30
 
-    # Data rows — all nodes sorted by kt N descending
     nodes_sorted = sorted(ALL_NODES, key=lambda x: -x[1])
     for i, (label, kt, cat, in_calc, note) in enumerate(nodes_sorted):
         r  = 5 + i
         bg = ROW_A if i % 2 == 0 else ROW_B
         ws.merge_cells(f"A{r}:B{r}")
-
         if in_calc:
             ist = cat == "Target"
             ci = next(j for j,(l,_) in enumerate(CALC_NODES) if l == label)
@@ -187,32 +152,25 @@ def build_reference(wb):
             sc(ws, r, 3,  cat,                  bg=CAT_BG[cat], bold=ist, color=CAT_FC[cat])
             sc(ws, r, 4,  kt,    "#,##0",       bg=bg, bold=ist)
             sc(ws, r, 5,  round(mm_scores[ci],3), "0.000", bg=bg, bold=ist)
-            tier_cell(ws, r, 6, bins_mm[ci])
-            tier_cell(ws, r, 7, tiers_mm[ci])
-            sc(ws, r, 8,  round(z_scores[ci],3),  "0.000", bg=bg, bold=ist)
-            tier_cell(ws, r, 9, bins_z[ci])
-            tier_cell(ws, r, 10, tiers_z[ci])
-            sc(ws, r, 11, "✓", bg="DEEAF1", bold=True, color="1F4E79")
+            sc(ws, r, 6,  round(z_scores[ci],3),  "0.000", bg=bg, bold=ist)
+            sc(ws, r, 7,  "✓", bg="DEEAF1", bold=True, color="1F4E79")
         else:
             sc(ws, r, 1,  label, bg=CAT_BG[cat], color=CAT_FC[cat], halign="left")
             sc(ws, r, 3,  cat,   bg=CAT_BG[cat], color=CAT_FC[cat])
             sc(ws, r, 4,  kt,    bg=bg, fmt="#,##0")
-            for col in [5,6,7,8,9,10,11]:
+            for col in [5,6,7]:
                 sc(ws, r, col, "—", bg="F7F7F7", color="999999")
-
-        sc(ws, r, 12, note, bg=bg, halign="left", sz=9, color="444444")
+        sc(ws, r, 8, note, bg=bg, halign="left", sz=9, color="444444")
         ws.row_dimensions[r].height = 20
 
-    # Key finding row
     r_key = 5 + len(ALL_NODES) + 1
     ws.merge_cells(f"A{r_key}:{get_column_letter(NC)}{r_key}")
     c = ws.cell(r_key, 1,
         f"Key finding: Min-Max and Z-score normalization produce identical sector rankings "
-        f"(Spearman ρ = {rho:.3f}). Bin and Tier assignments are fully stable across both methods.")
+        f"(Spearman ρ = {rho:.3f}).")
     c.font=Font(name=FONT_NAME,bold=True,size=10); c.fill=_fill(KEY_GREEN)
     c.alignment=_al("left"); c.border=_border(); ws.row_dimensions[r_key].height=18
 
-    # Parameter note
     r_p = r_key + 1
     ws.merge_cells(f"A{r_p}:{get_column_letter(NC)}{r_p}")
     c = ws.cell(r_p, 1,
@@ -222,18 +180,8 @@ def build_reference(wb):
     c.font=Font(name=FONT_NAME,size=9,color="1F4E79"); c.fill=_fill("DEEAF1")
     c.alignment=_al("left"); c.border=_border(); ws.row_dimensions[r_p].height=14
 
-    ws.column_dimensions["A"].width = 34
-    ws.column_dimensions["B"].width = 3
-    ws.column_dimensions["C"].width = 10
-    ws.column_dimensions["D"].width = 10
-    ws.column_dimensions["E"].width = 10
-    ws.column_dimensions["F"].width = 12
-    ws.column_dimensions["G"].width = 13
-    ws.column_dimensions["H"].width = 10
-    ws.column_dimensions["I"].width = 12
-    ws.column_dimensions["J"].width = 13
-    ws.column_dimensions["K"].width = 8
-    ws.column_dimensions["L"].width = 50
+    for col,w in zip("ABCDEFGH",[34,3,10,10,10,12,8,50]):
+        ws.column_dimensions[col].width = w
     ws.freeze_panes = "A5"
 
 
@@ -242,32 +190,30 @@ def build_reference(wb):
 # ------------------------------------------------------------
 def build_comparison(wb):
     ws = wb.create_sheet("02_Scale_Comparison")
-    NC = 12
+    NC = 8
 
     title_row(ws, 1, NC,
               "Scale Dimension – Min-Max vs. Z-Score Comparison  "
-              f"|  n=8  |  Tier 5 = Largest embedded-N footprint  |  Spearman ρ={rho:.3f}")
+              f"|  n=8  |  Score 1 = largest embedded-N footprint  |  Spearman ρ={rho:.3f}")
     ws.row_dimensions[1].height = 22
 
     ws.merge_cells(f"A2:{get_column_letter(NC)}2")
     c = ws.cell(2, 1,
         "5 NACE target processing nodes + 3 anchor nodes (Eggs, Refined Sugar, Beer). "
-        "Min-Max on [107, 2562] kt N. Z-score rescaled to [0,1]. Equal-width 5 bins.")
+        f"Min-Max on [{kt_min}, {kt_max}] kt N. Z-score rescaled to [0,1].")
     c.font=Font(name=FONT_NAME,size=9,color="444444"); c.fill=_fill("F7F7F7")
     c.alignment=_al("left"); c.border=_border()
     ws.row_dimensions[2].height = 24
 
-    # Section span headers
     spans = [(1,2,"Node"),(3,3,"Cat."),(4,4,"kt N"),
-             (5,8,"Min-Max Normalization"),(9,12,"Z-Score Normalization (rescaled 0–1)")]
+             (5,6,"Min-Max Normalization"),(7,8,"Z-Score Normalization (rescaled 0–1)")]
     for c1,c2,text in spans:
         ws.merge_cells(start_row=3, start_column=c1, end_row=3, end_column=c2)
         c = ws.cell(3, c1, text)
         c.font=Font(name=FONT_NAME,bold=True,size=10,color="FFFFFF")
         c.fill=_fill(HDR_BLUE); c.alignment=_al(); c.border=_border()
 
-    col_hdrs = ["Node","","Cat.","kt N","MM Score","Bin","Rank","Tier",
-                "Z Score","Bin (z)","Rank (z)","Tier (z)"]
+    col_hdrs = ["Node","","Cat.","kt N","MM Score","Rank","Z Score","Rank (z)"]
     for j,h in enumerate(col_hdrs):
         hdr(ws, 4, j+1, h, bg=SUB_BLUE, color="000000")
     ws.merge_cells("A4:B4")
@@ -281,33 +227,28 @@ def build_comparison(wb):
         cat = next(c for l,_,c,inc,__ in ALL_NODES if l==lbl)
         bg  = ROW_A if i%2==0 else ROW_B
         ist = cat == "Target"
-
         ws.merge_cells(f"A{r}:B{r}")
         sc(ws, r, 1,  lbl,                  bg=CAT_BG[cat], bold=ist, color=CAT_FC[cat], halign="left")
         sc(ws, r, 3,  cat,                  bg=CAT_BG[cat], color=CAT_FC[cat])
         sc(ws, r, 4,  kt,    "#,##0",       bg=bg, bold=ist)
         sc(ws, r, 5,  round(mm_scores[idx],3), "0.000", bg=bg, bold=ist)
-        tier_cell(ws, r, 6, bins_mm[idx])
-        sc(ws, r, 7,  rank_mm8[idx],        bg=bg)
-        tier_cell(ws, r, 8, tiers_mm[idx])
-        sc(ws, r, 9,  round(z_scores[idx],3), "0.000", bg=bg, bold=ist)
-        tier_cell(ws, r, 10, bins_z[idx])
-        sc(ws, r, 11, rank_z8[idx],         bg=bg)
-        tier_cell(ws, r, 12, tiers_z[idx])
+        sc(ws, r, 6,  rank_mm8[idx],        bg=bg)
+        sc(ws, r, 7,  round(z_scores[idx],3), "0.000", bg=bg, bold=ist)
+        sc(ws, r, 8,  rank_z8[idx],         bg=bg)
         ws.row_dimensions[r].height = 23
 
     r_key = 5 + 8 + 1
     ws.merge_cells(f"A{r_key}:{get_column_letter(NC)}{r_key}")
     c = ws.cell(r_key, 1,
         f"Key finding: Min-Max and Z-score normalization produce identical sector rankings "
-        f"(Spearman ρ = {rho:.3f}). Bin assignments are fully stable across normalization methods.")
+        f"(Spearman ρ = {rho:.3f}).")
     c.font=Font(name=FONT_NAME,bold=True,size=10); c.fill=_fill(KEY_GREEN)
     c.alignment=_al("left"); c.border=_border()
 
     notes_s = [
         "  1. Embedded N measured at processing node input level (upstream), not at end-product level (ISO 14044 economic allocation).",
         f"  2. Normalization parameters: Min={kt_min} kt N (Beer), Max={kt_max} kt N (C101–Meat), Mean={kt_mean:.0f}, SD={kt_std:.0f} kt N.",
-        "  3. Tier 5 = largest embedded-N footprint = strongest Scale leverage point. Consistent with DMA: higher tier = stronger GLM candidate.",
+        "  3. Higher score = larger embedded-N footprint = stronger scale lever. Scores used in Fig. 6.",
         "  4. Crop-level nodes shown in Sheet 01 for system context but excluded from normalization to avoid mixing processing and farm levels.",
     ]
     for k, note in enumerate(notes_s):
@@ -316,7 +257,7 @@ def build_comparison(wb):
         c=ws.cell(rn,1,note); c.font=Font(name=FONT_NAME,size=9)
         c.alignment=_al("left"); c.border=_border()
 
-    for j,w in enumerate([32,3,10,10,10,12,8,13,10,12,8,13]):
+    for j,w in enumerate([32,3,10,10,10,8,10,8]):
         ws.column_dimensions[get_column_letter(j+1)].width = w
     ws.freeze_panes = "A5"
 
@@ -351,13 +292,13 @@ def build_decisions(wb):
          "8 nodes: 5 target sectors + eggs + refined sugar + beer.",
          "Well-delineated product categories; crops excluded from normalisation.",
          "Methods section"),
-        ("D5","Normalisation and bins",
-         "Min-max [0,1] with equal-width 5 bins; z-score as robustness check in sheet 02.",
+        ("D5","Normalisation",
+         "Min-max [0,1]; z-score as robustness check in sheet 02.",
          f"Identical to DMA methodology; Spearman rho = {rho:.3f} confirms stability.",
          "DMA methodology (see 07_dma_index)"),
-        ("D6","Tier direction",
-         "Tier 5 = largest embedded-N footprint (strongest scale lever).",
-         "Consistent with DMA: higher tier number = stronger lead-market candidate.",
+        ("D6","Score direction",
+         "Score 1 = largest embedded-N footprint (strongest scale lever).",
+         "Consistent with DMA and affordability: higher score = stronger lead-market candidate.",
          "Index synthesis logic"),
         ("D7","Scale vs. index",
          "Scale = economic allocation; index construction = regulatory logic (full catchment).",
@@ -394,12 +335,12 @@ def main():
     print(f"Saved -> {out}")
     print(f"\nSpearman ρ = {rho:.3f}")
     print("\nScale scores (8-node calc):")
-    print(f"{'Node':<38} {'kt N':>6}  {'MM':>5}  {'Z':>5}  Bin")
+    print(f"{'Node':<38} {'kt N':>6}  {'MM':>5}  {'Z':>5}")
     for idx in sorted(range(8), key=lambda i: rank_mm8[i]):
         lbl, kt = CALC_NODES[idx]
         cat = next(c for l,_,c,inc,__ in ALL_NODES if l==lbl)
         flag = " ◄" if cat=="Target" else ""
-        print(f"  {lbl:<38} {kt:>6,}  {mm_scores[idx]:>5.3f}  {z_scores[idx]:>5.3f}  {bins_mm[idx]}{flag}")
+        print(f"  {lbl:<38} {kt:>6,}  {mm_scores[idx]:>5.3f}  {z_scores[idx]:>5.3f}{flag}")
 
 if __name__ == "__main__":
     main()

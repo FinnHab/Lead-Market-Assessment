@@ -8,8 +8,9 @@ Builds the workbook from scratch:
     Sheet 4   LCOA Literature Review (EU-focused, n=8, 2022-2025)
     Sheet 5   LCOA Summary (EU scenarios with traceability)
 
-Fossil reference includes the 2025 EU ETS pass-through (~$440 + ~$19 = ~$459/t
-NH3). Inputs: IEAGHG 2023 (1.8 t CO2/t NH3), DG ECFIN ETS market average
+Fossil reference includes the 2025 EU ETS pass-through (~$440 + ~$17 = ~$457/t
+NH3), based on the 2021–2025 ammonia product benchmark of 1.570 t CO2/t NH3
+(Implementing Regulation (EU) 2021/447). Inputs: IEAGHG 2023 (1.8 t CO2/t NH3), DG ECFIN ETS market average
 (EUR 70/t), CBAM Regulation 2023/956.
 
 Run from the scripts/ directory:
@@ -28,9 +29,9 @@ import os
 B = 1.202       # Baseline N cost €/kg
 
 # --- Green premium derivation ---
-# Fossil NH₃ reference: $440/t production + ETS surcharge (2025: ~$14/t at 10% eff., ETS €70/t) = ~$454/t
+# Fossil NH₃ reference: $440/t production + ETS surcharge (2025: ~$17/t for emissions above the 1.570 t/t benchmark, ETS €70/t) = ~$457/t
 # EU LCOA scenarios (median over 8 EU studies, in USD at FX=1.08):
-#   Low $816, Central $1,054, High $1,308  (corrected: midpoint used where no genuine central reported)
+#   Low $815, Central $1,054, High $1,308  (corrected: midpoint used where no genuine central reported)
 # Stoichiometry: AN requires 0.425 t NH₃/t; Urea requires 0.567 t NH₃/t + 0.733 t CO₂/t
 # CO₂ cost: $150/t (base case)
 # EU mix: 64.2% AN (34% N) + 32.1% Urea (46% N) [UAN decomposed]
@@ -41,11 +42,11 @@ LCOA_FOSSIL_PRODUCTION = 440  # Pure production cost without ETS ($/t NH₃)
 # === EU ETS / CBAM ===
 CO2_INTENSITY_NH3 = 1.8       # t CO₂/t NH₃ (direct ETS-relevant; dena Folie 76, IEA 2021)
 ETS_PRICE_2025 = 70           # €/t CO₂ (2025 ETS market average, EC DG ECFIN)
-FREE_ALLOC_2025 = 0.90        # ~90% free: benchmark 1.619 / actual 1.8 ≈ 90% covered
-ETS_EFF_RATE_2025 = 1 - FREE_ALLOC_2025  # = 10% (above-benchmark emissions not covered)
-ETS_SURCHARGE_2025 = CO2_INTENSITY_NH3 * ETS_PRICE_2025 * ETS_EFF_RATE_2025 * FX  # €→$ = ~$14/t
+FREE_ALLOC_2025 = 1.570 / CO2_INTENSITY_NH3  # free allocation share: 2021–2025 benchmark 1.570 t CO2/t NH3 (Implementing Regulation (EU) 2021/447) / actual 1.8 = 87.2%
+ETS_EFF_RATE_2025 = 1 - FREE_ALLOC_2025  # = 12.8% (above-benchmark emissions not covered)
+ETS_SURCHARGE_2025 = CO2_INTENSITY_NH3 * ETS_PRICE_2025 * ETS_EFF_RATE_2025 * FX  # €→$ = ~$17/t
 
-LCOA_FOSSIL = LCOA_FOSSIL_PRODUCTION + ETS_SURCHARGE_2025  # ~$454/t (incl. 2025 ETS at 10% eff.)
+LCOA_FOSSIL = LCOA_FOSSIL_PRODUCTION + ETS_SURCHARGE_2025  # ~$457/t (incl. 2025 ETS above benchmark)
 
 NH3_AN = 0.425; NH3_UREA = 0.567; CO2_UREA = 0.733; CO2_COST = 150
 SHARE_AN = 0.642; SHARE_UREA = 0.321
@@ -60,7 +61,7 @@ def derive_premium(lcoa_green, lcoa_fossil_override=None):
     d_Mix = SHARE_AN * d_AN + SHARE_UREA * d_Urea
     return d_Mix / (N_MIX * 1000) / FX  # €/kg N
 
-P_LOW = derive_premium(816)    # incl. 2025 ETS — corrected median of 8 EU study lows
+P_LOW = derive_premium(815)    # incl. 2025 ETS — corrected median of 8 EU study lows
 P_CEN = derive_premium(1054)   # incl. 2025 ETS — corrected: (Low+High)/2 where no genuine central reported
 P_HIGH = derive_premium(1308)  # incl. 2025 ETS — unchanged (median of 8 EU study highs)
 
@@ -425,7 +426,7 @@ for nace, prod, gps, rank, notes in summary_all:
 # IMPORT SENSITIVITY
 import_fill = PatternFill('solid', fgColor='E2EFDA')
 r += 2; ws2.cell(r, 1, "IMPORT SENSITIVITY | GREEN NH₃ FROM NON-EU SOURCES").font = sf
-r += 1; ws2.cell(r, 1, "Non-EU Median Low $610/t + $70/t intercontinental transport = $680/t delivered. Comparison vs EU Central ($1,081/t).").font = nf
+r += 1; ws2.cell(r, 1, "Non-EU Median Low $610/t + $70/t intercontinental transport = $680/t delivered. Comparison vs EU Central ($1,054/t).").font = nf
 r += 1; ws2.cell(r, 1, "Sources: Moritz et al. (2023), Rosa & Mingolla (2025). Non-EU median from 9 studies incl. AU, Chile, US, China.").font = nf
 r += 2; hdr(ws2, r, ["Product", "", "", "", "EU Central (%)", "Import (%)", "Δ (pp)", "", "Notes"]); r += 1
 
@@ -510,7 +511,7 @@ for name, gps, note in [
 
 r += 2; ws2.cell(r, 1, "NOTES").font = sf2; r += 1
 for n in [
-    f"GREEN PREMIUM DERIVATION: Differential approach. ΔLCOA × stoichiometric NH₃ input + CO₂ cost for urea. EU mix: 64.2% AN + 32.1% Urea. CO₂ at $150/t. Fossil ref incl. 2025 EU ETS (€70/t CO₂ [S22], 1.8 t CO₂/t [S21], 10% eff. rate [S23])..",
+    f"GREEN PREMIUM DERIVATION: Differential approach. ΔLCOA × stoichiometric NH₃ input + CO₂ cost for urea. EU mix: 64.2% AN + 32.1% Urea. CO₂ at $150/t. Fossil ref incl. 2025 EU ETS (€70/t CO₂ [S22], 1.8 t CO₂/t [S21], emissions above the 2021–2025 benchmark of 1.570 t CO₂/t NH₃, Implementing Regulation (EU) 2021/447).",
     "RANKING STABILITY: Identical across all scenarios — depends on relative N intensity per € product value, not absolute premium.",
     "EGGS vs MEAT: Eggs rank above weighted meat average due to lower retail price per kg despite similar N intensity.",
 ]:
@@ -530,7 +531,7 @@ hdr(ws3, r, ["#", "Short Label", "Full Citation / URL"]); r += 1
 sources = [
     ("S1", "EU Agridata Fertiliser", "European Commission, Agridata Portal. EU Fertiliser Prices Dashboard. Monthly N-fertilizer prices, 2020–2025. URL: https://agridata.ec.europa.eu/extensions/DashboardFertiliser/FertiliserPrices.html"),
     ("S2", "Fertilizers Europe 2023", "Fertilizers Europe (2023). Industry Facts and Figures. EU N-fertilizer product mix: AN 47%, Urea 22%, UAN 12%, Other 19%."),
-    ("S3", "LCOA Literature Review", "Systematic review of 8 EU + 9 Non-EU LCOA studies (2022–2025). EU scenarios: median Low $815, Central $1,081, High $1,308 $/t NH₃. Fossil ref $440/t + ETS. Differential approach: ΔLCOA × stoichiometry + CO₂. See Sheet 5 and Green_Premium_Methodik_v3."),
+    ("S3", "LCOA Literature Review", "Systematic review of 8 EU + 9 Non-EU LCOA studies (2022–2025). EU scenarios: median Low $815, Central $1,054, High $1,308 $/t NH₃. Fossil ref $440/t + ETS. Differential approach: ΔLCOA × stoichiometry + CO₂. See Sheet 5 and Green_Premium_Methodik_v3."),
     ("S4", "Eurostat apro_cpsh1", "Eurostat (2024). Crop production in EU standard humidity [apro_cpsh1]. EU27, reference year 2023."),
     ("S5", "IFA × ADJ Factor", "IFA Fertiliser Use by Crop 2017/18 × ADJ 0.7809 (= Fertilizers Europe 8,300 kt ÷ IFA 10,628 kt)."),
     ("S6", "FAO TCFs", "FAO (1997). Technical Conversion Factors for Agricultural Commodities. EU median from 6 countries (DE, FR, IT, ES, PL, NL)."),
@@ -595,7 +596,7 @@ eu_data = [
     ("EU-05", "Vinardell et al.", 2023, 600, 900, 700, "EUR", "PEM off-grid", "Spain. 430 kt/yr. Incl. O₂ revenue. ACS Sust. Chem. Eng. Tier 1.", "INCLUDED"),
     ("EU-06", "Sousa et al.", 2022, 750, 1248, 999, "EUR", "PEM hydro", "Norway. 30 MW. Hydropower 0.02–0.04 €/kWh. I&EC Res. Tier 1.", "INCLUDED"),
     ("EU-07", "Cameli et al.", 2024, 915, 915, 915, "USD", "AEL", "France/Belgium. 50 kt/yr. 2019 tech only (2050 proj. excluded). Tier 1.", "INCLUDED"),
-    ("EU-08", "Mingolla et al.", 2024, 762, 2325, 1544, "EUR", "AEL/PEM flex", "SSRN preprint. 5 EU zones. Wind-dom 762, Low-cap 2325. Tier 2.", "INCLUDED"),
+    ("EU-08", "Mingolla et al.", 2025, 999, 2772, 1569, "EUR", "AEL/PEM grid-conn.", "Environ. Sci. Technol. 59, 25803–25816. 5 EU regions, grid-connected under emission cap: range 999–2772, reported mean 1569 (= Base). Tier 1.", "INCLUDED"),
 ]
 
 noneu_data = [
@@ -666,9 +667,9 @@ low_ranked = [
     (3, "EU-01 Magnino PEM (AAE)", 2025, 781, "PEM at 0.04 €/kWh dedicated RE"),
     (4, "EU-06 Sousa (I&ECR)", 2022, 810, "◄ Hydropower Norway at 0.02 €/kWh"),
     (5, "EU-03 DECHEMA", 2022, 821, "◄ Northern Europe, best wind"),
-    (6, "EU-08 Mingolla (SSRN)", 2024, 823, "Wind-dominated EU zone, flex"),
-    (7, "EU-07 Cameli (IJHE)", 2024, 915, "AEL at 40 $/MWh, 2019 tech"),
-    (8, "EU-04 Smith (Nat.C.E.)", 2025, 925, "Best 2% EU locations, off-grid"),
+    (6, "EU-07 Cameli (IJHE)", 2024, 915, "AEL at 40 $/MWh, 2019 tech"),
+    (7, "EU-04 Smith (Nat.C.E.)", 2025, 925, "Best 2% EU locations, off-grid"),
+    (8, "EU-08 Mingolla (ES&T)", 2025, 1079, "Best EU region, grid-connected"),
 ]
 for rank, study, yr, val, ctx in low_ranked:
     ws5.cell(r, 1, rank).font = cf
@@ -693,7 +694,7 @@ cen_ranked = [
     (5, "EU-04 Smith", 2025, 1082, "◄ Mid of $925–1,240"),
     (6, "EU-01 Magnino PEM", 2025, 1129, "Mid of $781–1,477"),
     (7, "EU-03 DECHEMA", 2022, 1139, "Mid of $821–1,458"),
-    (8, "EU-08 Mingolla", 2024, 1667, "Mid of $823–2,511"),
+    (8, "EU-08 Mingolla", 2025, 2036, "Mid of $1,079–2,994"),
 ]
 for rank, study, yr, val, ctx in cen_ranked:
     ws5.cell(r, 1, rank).font = cf
@@ -718,7 +719,7 @@ high_ranked = [
     (5, "EU-06 Sousa", 2022, 1348, "◄ Hydropower at 0.04 €/kWh base"),
     (6, "EU-03 DECHEMA", 2022, 1458, "Western Europe, grid"),
     (7, "EU-01 Magnino PEM", 2025, 1477, "PEM at 0.10 €/kWh grid"),
-    (8, "EU-08 Mingolla", 2024, 2511, "Low-capacity region"),
+    (8, "EU-08 Mingolla", 2025, 2994, "Low-capacity region, grid-connected"),
 ]
 for rank, study, yr, val, ctx in high_ranked:
     ws5.cell(r, 1, rank).font = cf
@@ -734,14 +735,14 @@ ws5.cell(r, 4, 1308).font = Font(name='Arial', bold=True, size=12, color='4472C4
 
 # Section B: Derivation to €/kg N
 r += 1; ws5.cell(r, 1, "B | GREEN PREMIUM DERIVATION (incl. 2025 EU ETS)").font = sf; r += 1
-ws5.cell(r, 1, "Differential approach: ΔLCOA × stoichiometric NH₃ input + CO₂ cost for urea. Fossil ref includes 2025 EU ETS at ~10% effective rate (above-benchmark gap).").font = nf; r += 2
+ws5.cell(r, 1, "Differential approach: ΔLCOA × stoichiometric NH₃ input + CO₂ cost for urea. Fossil ref includes 2025 EU ETS on emissions above the 1.570 t CO₂/t NH₃ benchmark (~12.8% of emissions).").font = nf; r += 2
 setw(ws5, [8, 30, 12, 12, 12])
 hdr(ws5, r, ["", "Parameter", "Low", "Central", "High"]); r += 1
 
-_f = LCOA_FOSSIL  # ~$459 (incl. ETS)
-_dL = 816 - _f; _dC = 1054 - _f; _dH = 1308 - _f
+_f = LCOA_FOSSIL  # ~$457 (incl. ETS)
+_dL = 815 - _f; _dC = 1054 - _f; _dH = 1308 - _f
 derivation_rows = [
-    ("", "LCOA green ($/t NH₃)", 816, 1054, 1308),
+    ("", "LCOA green ($/t NH₃)", 815, 1054, 1308),
     ("", f"Fossil ref ($/t) = $440 prod. + ${ETS_SURCHARGE_2025:.0f} ETS", _f, _f, _f),
     ("", "ΔLCOA ($/t NH₃)", _dL, _dC, _dH),
     ("", "ΔAN = ΔLCOA × 0.425 ($/t)", _dL*0.425, _dC*0.425, _dH*0.425),
@@ -753,7 +754,7 @@ for _, label, lo, ce, hi in derivation_rows:
         ws5.cell(r, ci, v).font = bfont; ws5.cell(r, ci).number_format = '#,##0.0'
     r += 1
 # Compute and show ΔMix, ΔN, Factor
-for lo_lcoa, label in [(816, "Low"), (1054, "Central"), (1308, "High")]:
+for lo_lcoa, label in [(815, "Low"), (1054, "Central"), (1308, "High")]:
     dl = lo_lcoa - LCOA_FOSSIL
     d_AN = dl * 0.425; d_Urea = dl * 0.567 + 150 * 0.733
     d_Mix = 0.642 * d_AN + 0.321 * d_Urea
@@ -779,7 +780,7 @@ for note in [
     "Current-cost framing: 2022–2025 technology & ETS costs. Cost reduction projections in Sheet 6.",
     "EU-02 Moritz excluded from scenarios: transport costs bundled, cannot isolate production LCOA.",
     "EU-07 Cameli: only 2019-tech value ($915) used. 2050 projection ($677) excluded.",
-    "Tier 2 studies (EU-03 DECHEMA, EU-08 Mingolla SSRN): included in main analysis. Sensitivity without Tier 2 in SI.",
+    "Tier 2 study (EU-03 DECHEMA): included in main analysis. Sensitivity without Tier 2 in SI.",
     f"Import sensitivity: Non-EU Median Low $610/t + $70/t transport = $680/t delivered. GP Factor +{P_IMPORT/B*100:.1f}% vs EU Central +{P_CEN/B*100:.1f}%.",
 ]:
     ws5.cell(r, 2, note).font = nf
@@ -854,7 +855,7 @@ rg += 1
 
 # C: Sensitivity matrix (GP Factor)
 ws7.cell(rg, 1, "C | GAS PRICE SENSITIVITY: GREEN PREMIUM FACTOR (Central LCOA $1,054 — corrected median)").font = sf; rg += 1
-ws7.cell(rg, 1, "Green LCOA unchanged (independent of gas). All values incl. 2025 ETS at 10% eff. rate.").font = nf
+ws7.cell(rg, 1, "Green LCOA unchanged (independent of gas). All values incl. 2025 ETS on above-benchmark emissions (1.570 t CO₂/t NH₃).").font = nf
 ws7.merge_cells(start_row=rg, start_column=1, end_row=rg, end_column=11)
 ws7.cell(rg, 1).alignment = Alignment(wrap_text=True); rg += 2
 
@@ -963,7 +964,7 @@ print(f"\nSaved: {outpath}")
 
 # Final summary
 print(f"\n=== SCENARIOS (fossil ref ${LCOA_FOSSIL:.0f}/t incl. 2025 ETS) ===")
-print(f"  Low:     €{P_LOW:.3f}/kg N  (LCOA $816, Factor +{P_LOW/B*100:.1f}%)")
+print(f"  Low:     €{P_LOW:.3f}/kg N  (LCOA $815, Factor +{P_LOW/B*100:.1f}%)")
 print(f"  Central: €{P_CEN:.3f}/kg N  (LCOA $1,054, Factor +{P_CEN/B*100:.1f}%)")
 print(f"  High:    €{P_HIGH:.3f}/kg N  (LCOA $1,308, Factor +{P_HIGH/B*100:.1f}%)")
 

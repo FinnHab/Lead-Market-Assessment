@@ -2,9 +2,8 @@
 Domestic Market Autonomy (DMA) index builder.
 
 Combines price transmission, import-penetration and export-intensity
-into a single sector-level DMA score. Equal-width bins on [0, 1]
-complement the rank-based tiers (Tier 5 = most autonomous,
-Tier 1 = least; bins are absolute, tiers are relative).
+into a single sector-level DMA score on [0, 1] (min-max; higher score =
+more autonomous). Z-score composite reported as robustness check.
 
 Run from the scripts/ directory:
     python 07_dma_index.py
@@ -25,8 +24,6 @@ ROW_A     = "FFFFFF"
 ROW_B     = "F2F2F2"
 KEY_GREEN = "E2EFDA"
 
-TIER_BG = {1: "FF6B6B", 2: "FFC7CE", 3: "FFEB9C", 4: "92D050", 5: "C6EFCE"}
-TIER_FC = {1: "FFFFFF", 2: "9C0006", 3: "7D6608", 4: "276221", 5: "276221"}
 
 TARGET_SECTORS = {
     "Meat & Meat Products",
@@ -61,32 +58,6 @@ def title_row(ws, row, ncols, text):
     c.fill      = _fill(NAVY)
     c.alignment = _al()
     c.border    = _border()
-
-def tier_label(t):
-    return {1: "Tier 1\n(Low)", 2: "Tier 2", 3: "Tier 3\n(Mid)",
-            4: "Tier 4",       5: "Tier 5\n(High)"}[t]
-
-def tier_cell(ws, row, col, t):
-    return sc(ws, row, col, tier_label(t), bg=TIER_BG[t], bold=True, sz=9, color=TIER_FC[t])
-
-def assign_tiers(scores, n_tiers=5):
-    """Rank-based: highest score → Tier 5. n=15: ranks 1-3 → Tier 5, 13-15 → Tier 1."""
-    import pandas as pd
-    s = pd.Series(scores)
-    ranks = s.rank(ascending=False, method="first").astype(int)
-    n = len(s)
-    size = n // n_tiers
-    raw = ((ranks - 1) // size + 1).clip(upper=n_tiers)
-    return (n_tiers + 1 - raw).tolist()
-
-def assign_bins(score):
-    """Equal-width 5 bins on [0,1]. Absolute score-based (not rank-based)."""
-    if score < 0.20: return 1
-    if score < 0.40: return 2
-    if score < 0.60: return 3
-    if score < 0.80: return 4
-    return 5
-
 
 # ------------------------------------------------------------
 # RAW DATA  (from DMA_Synthesis_v2.xlsx)
@@ -130,10 +101,6 @@ z_min, z_max = min(z_raw), max(z_raw)
 def rz(v): return (v - z_min) / (z_max - z_min)
 dma_z    = [rz(r[12]) for r in RAW]
 
-tiers_mm = assign_tiers(dma_mm)
-tiers_z  = assign_tiers(dma_z)
-bins_mm  = [assign_bins(s) for s in dma_mm]
-bins_z   = [assign_bins(s) for s in dma_z]
 
 rank_mm = [0]*15; rank_z = [0]*15
 for pos, idx in enumerate(sorted(range(15), key=lambda i: -dma_mm[i])): rank_mm[idx] = pos+1
@@ -148,18 +115,18 @@ rho, _ = stats.spearmanr(rank_mm, rank_z)
 def build_comparison(wb):
     ws = wb.active
     ws.title = "01_DMA_Comparison"
-    NC = 20
+    NC = 16
 
     title_row(ws, 1, NC,
               "Domestic Market Autonomy (DMA) – Min-Max vs. Z-Score Comparison  "
-              "|  n=15  |  Tier 5 = Most Autonomous → Tier 1 = Least")
+              "|  n=15  |  Score 1 = Most Autonomous")
     ws.row_dimensions[1].height = 22
 
     spans = [
         (1,  2,  "Sector"),
         (3,  6,  "Raw Indicators  (EPC = Beta × R²)"),
-        (7,  13, "Min-Max Normalization  (inverted)"),
-        (14, 20, "Z-Score Normalization  (inverted, rescaled to 0–1)"),
+        (7,  11, "Min-Max Normalization  (inverted)"),
+        (12, 16, "Z-Score Normalization  (inverted, rescaled to 0–1)"),
     ]
     for c1, c2, text in spans:
         ws.merge_cells(start_row=2, start_column=c1, end_row=2, end_column=c2)
@@ -171,8 +138,8 @@ def build_comparison(wb):
     ws.row_dimensions[2].height = 24
 
     col_hdrs = ["Sector", "", "EPC", "IPR", "EI", "Tariff\n(ctx)",
-                "EPC_inv", "IPR_inv", "EI_inv", "DMA Score", "Bin", "Rank", "Tier",
-                "Z(EPC)_inv", "Z(IPR)_inv", "Z(EI)_inv", "DMA Score\n(z, rescaled)", "Bin\n(z)", "Rank (z)", "Tier (z)"]
+                "EPC_inv", "IPR_inv", "EI_inv", "DMA Score", "Rank",
+                "Z(EPC)_inv", "Z(IPR)_inv", "Z(EI)_inv", "DMA Score\n(z, rescaled)", "Rank (z)"]
     for j, h in enumerate(col_hdrs):
         hdr(ws, 3, j+1, h, bg=SUB_BLUE, color="000000")
     ws.merge_cells("A3:B3")
@@ -200,16 +167,12 @@ def build_comparison(wb):
         s(8,  d[6],  "0.000")
         s(9,  d[7],  "0.000")
         s(10, d[8],  "0.000", extra_bold=True)
-        tier_cell(ws, r, 11, bins_mm[idx])
-        s(12, rank_mm[idx])
-        tier_cell(ws, r, 13, tiers_mm[idx])
-        s(14, d[9],  "0.000")
-        s(15, d[10], "0.000")
-        s(16, d[11], "0.000")
-        s(17, round(rz(d[12]), 4), "0.000", extra_bold=True)
-        tier_cell(ws, r, 18, bins_z[idx])
-        s(19, rank_z[idx])
-        tier_cell(ws, r, 20, tiers_z[idx])
+        s(11, rank_mm[idx])
+        s(12, d[9],  "0.000")
+        s(13, d[10], "0.000")
+        s(14, d[11], "0.000")
+        s(15, round(rz(d[12]), 4), "0.000", extra_bold=True)
+        s(16, rank_z[idx])
         ws.row_dimensions[r].height = 23
 
     r_key = 4 + 15 + 2
@@ -228,8 +191,7 @@ def build_comparison(wb):
         "  3. Fruit & Veg (Processed): IPR and EI are production-value weighted averages of Preparations and Juices sub-sectors.",
         "  4. All three index indicators are INVERTED (1 − norm, or negated Z) so that higher score = more autonomous = stronger potential lead market candidate.",
         "  5. Trade Protection (avg. MFN tariff 2019) is contextual only and NOT in the DMA composite score (avoids double-counting with IPR).",
-        "  6. Tiers: rank-based (relative positioning among peers). Bins: equal-width on [0,1] score range (absolute positioning). Both use 5 levels.",
-        "  7. Z-score composite shown rescaled to [0,1] for visual comparability. Raw Z-composite is the simple mean of the three inverted Z-scores.",
+        "  6. Z-score composite shown rescaled to [0,1] for visual comparability. Raw Z-composite is the simple mean of the three inverted Z-scores.",
     ]
     for k, note in enumerate(notes):
         rn = r_key + 1 + k
@@ -328,13 +290,13 @@ def build_correlations(wb):
 # ------------------------------------------------------------
 def build_ranking(wb):
     ws = wb.create_sheet("03_Ranking")
-    NC = 11
+    NC = 7
 
     title_row(ws, 1, NC,
-              f"DMA Ranking – Sorted by Score  |  Min-Max & Z-Score identical (Spearman ρ={rho:.3f})  |  5 Tiers + 5 Bins")
+              f"DMA Ranking – Sorted by Score  |  Min-Max & Z-Score identical (Spearman ρ={rho:.3f})")
 
-    col_hdrs = ["Rank","Bin","Tier","Sector","DMA Score\n(Min-Max)","DMA Score\n(Z, rescaled)",
-                "Bin\n(Z)","Tier\n(Z)","EPC_inv\n(MM)","IPR_inv\n(MM)","EI_inv\n(MM)"]
+    col_hdrs = ["Rank","Sector","DMA Score\n(Min-Max)","DMA Score\n(Z, rescaled)",
+                "EPC_inv\n(MM)","IPR_inv\n(MM)","EI_inv\n(MM)"]
     for j, h in enumerate(col_hdrs):
         hdr(ws, 2, j+1, h)
     ws.row_dimensions[2].height = 36
@@ -346,32 +308,24 @@ def build_ranking(wb):
         bg = ROW_A if i % 2 == 0 else ROW_B
         ws.row_dimensions[r].height = 23
         sc(ws, r, 1, rank_mm[idx],                         bg=bg, bold=True)
-        tier_cell(ws, r, 2, bins_mm[idx])
-        tier_cell(ws, r, 3, tiers_mm[idx])
-        sc(ws, r, 4, d[0],                                 bg=bg, bold=True, halign="left")
-        sc(ws, r, 5, round(d[8],4),  "0.0000",             bg=bg, bold=True)
-        sc(ws, r, 6, round(rz(d[12]),4),"0.0000",          bg=bg, bold=True)
-        tier_cell(ws, r, 7, bins_z[idx])
-        tier_cell(ws, r, 8, tiers_z[idx])
-        sc(ws, r, 9, round(d[5],3),  "0.000",              bg=bg)
-        sc(ws, r, 10, round(d[6],3),  "0.000",             bg=bg)
-        sc(ws, r, 11, round(d[7],3),  "0.000",             bg=bg)
+        sc(ws, r, 2, d[0],                                 bg=bg, bold=True, halign="left")
+        sc(ws, r, 3, round(d[8],4),  "0.0000",             bg=bg, bold=True)
+        sc(ws, r, 4, round(rz(d[12]),4),"0.0000",          bg=bg, bold=True)
+        sc(ws, r, 5, round(d[5],3),  "0.000",              bg=bg)
+        sc(ws, r, 6, round(d[6],3),  "0.000",              bg=bg)
+        sc(ws, r, 7, round(d[7],3),  "0.000",              bg=bg)
 
     r_rob = 3 + 15 + 2
     ws.merge_cells(f"A{r_rob}:{get_column_letter(NC)}{r_rob}")
     c = ws.cell(r_rob, 1,
         f"Robustness: Spearman rank correlation between Min-Max and Z-score DMA = {rho:.3f}. "
-        "All 15 sectors maintain identical rank order. "
-        "Bins: equal-width on [0,1] (absolute); Tiers: rank-based (relative). Both fully stable across normalization methods.")
+        "All 15 sectors maintain identical rank order. Min-Max scores used in Fig. 6.")
     c.font = Font(name=FONT_NAME, size=9); c.alignment = _al("left")
     c.border = _border()
     ws.row_dimensions[r_rob].height = 32
 
-    ws.column_dimensions["A"].width = 7
-    ws.column_dimensions["B"].width = 12
-    ws.column_dimensions["C"].width = 12
-    ws.column_dimensions["D"].width = 30
-    ws.column_dimensions["E"].width = 14
+    for col, w in zip("ABCDEFG", [7, 30, 14, 14, 12, 12, 12]):
+        ws.column_dimensions[col].width = w
     ws.freeze_panes = "A3"
 
 
@@ -389,6 +343,11 @@ def main():
     wb.save(out)
     print(f"Saved -> {out}")
     print(f"\nSpearman ρ = {rho:.3f}")
-    print("\nTier + Bin assignments:")
+    print("\nDMA scores (min-max, z rescaled):")
     for idx in sorted(range(15), key=lambda i: rank_mm[i]):
         star = " [target]" if RAW[idx][0] in TARGET_SECTORS else ""
+        print(f"  {rank_mm[idx]:>2}  {RAW[idx][0]:<32} {dma_mm[idx]:.4f}  {dma_z[idx]:.4f}{star}")
+
+
+if __name__ == "__main__":
+    main()
